@@ -1,0 +1,120 @@
+local runs = game:GetService("RunService")
+local players = game:GetService("Players")
+local player = players.LocalPlayer
+local lchar = player.Character or player.CharacterAdded:Wait()
+local rarm = lchar:WaitForChild("Right Arm")
+
+-- Replicated Weld Structure perfectly mirrored for the Right Arm
+local truearmpartRA = Instance.new("Part", workspace)
+truearmpartRA.Transparency = 1
+truearmpartRA.CanCollide = false
+truearmpartRA.CanTouch = false
+truearmpartRA.Size = Vector3.new(0.005, 0.005, 0.005)
+truearmpartRA.Massless = true
+truearmpartRA.PivotOffset = CFrame.new(0, 0.2, 0)
+
+local apweldRA = Instance.new("Weld", truearmpartRA)
+apweldRA.Part0 = rarm
+apweldRA.Part1 = truearmpartRA
+apweldRA.C1 = CFrame.new(0, -0.1, 0) * CFrame.Angles(math.rad(-90), math.rad(-90), math.rad(-90))
+
+local armpartRA = Instance.new("Part", workspace)
+armpartRA.Transparency = 1
+armpartRA.CanCollide = false
+armpartRA.Size = Vector3.new(0.45, 0.45, 0.003)
+armpartRA.Massless = true
+
+local weldRA = Instance.new("Weld", armpartRA)
+weldRA.Part0 = truearmpartRA
+weldRA.Part1 = armpartRA
+
+-- ROTATION FLIP FIX:
+-- Position remains right on your wrist (-0.625) and flat on top (-0.15).
+-- Swapped math.rad(-90) to positive 90 to flip the text right-side up relative to your viewpoint.
+weldRA.C1 = CFrame.new(-0.3, -0, 0.4) * CFrame.Angles(80.1, math.rad(0), math.rad(90))
+
+-- UI Setup
+local monitorGui = Instance.new("SurfaceGui", player.PlayerGui)
+monitorGui.Adornee = armpartRA
+monitorGui.AlwaysOnTop = true
+monitorGui.CanvasSize = Vector2.new(512, 512)
+
+local panelBg = Instance.new("Frame", monitorGui)
+panelBg.Size = UDim2.new(1, 0, 1, 0)
+panelBg.BackgroundColor3 = Color3.new(0.08, 0.08, 0.1)
+panelBg.BackgroundTransparency = 0.15
+
+local panelCorner = Instance.new("UICorner", panelBg)
+panelCorner.CornerRadius = UDim.new(0, 12)
+
+local panelTitle = Instance.new("TextLabel", panelBg)
+panelTitle.Size = UDim2.new(1, 0, 0, 40)
+panelTitle.BackgroundTransparency = 1
+panelTitle.Font = Enum.Font.Code
+panelTitle.TextSize = 20
+panelTitle.TextColor3 = Color3.new(0, 1, 0.4)
+panelTitle.Text = "[ LIVE EVENT SNIFFER ]"
+
+local logContainer = Instance.new("ScrollingFrame", panelBg)
+logContainer.Position = UDim2.new(0.05, 0, 0.1, 0)
+logContainer.Size = UDim2.new(0.9, 0, 0.85, 0)
+logContainer.BackgroundTransparency = 1
+logContainer.BorderSizePixel = 0
+logContainer.ScrollBarThickness = 4
+logContainer.AutomaticCanvasSize = Enum.AutomaticSize.Y
+
+local listLayout = Instance.new("UIListLayout", logContainer)
+listLayout.Padding = UDim.new(0, 4)
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local targetGroupId = 9959763
+
+local function writeTerminalLog(text, color)
+    local isAtBottom = (logContainer.CanvasPosition.Y + logContainer.AbsoluteWindowSize.Y) >= (logContainer.AbsoluteCanvasSize.Y - 30)
+    
+    local line = Instance.new("TextLabel", logContainer)
+    line.Size = UDim2.new(1, 0, 0, 20)
+    line.BackgroundTransparency = 1
+    line.Font = Enum.Font.Code
+    line.TextSize = 12
+    line.TextColor3 = color or Color3.new(0.9, 0.9, 0.9)
+    line.TextXAlignment = Enum.TextXAlignment.Left
+    line.TextWrapped = true
+    line.Text = text
+    
+    task.wait() 
+    
+    if isAtBottom then
+        logContainer.CanvasPosition = Vector2.new(0, logContainer.AbsoluteCanvasSize.Y)
+    end
+end
+
+-- Player Tracking Hook
+players.PlayerAdded:Connect(function(p)
+    local r = "Guest"
+    pcall(function() r = p:GetRoleInGroup(targetGroupId) end)
+    writeTerminalLog(">> Player Joined: " .. p.Name .. " [" .. r .. "]", Color3.new(0, 0.8, 1))
+end)
+
+players.PlayerRemoving:Connect(function(p)
+    writeTerminalLog("<< Player Left: " .. p.Name, Color3.new(1, 0.3, 0.3))
+end)
+
+-- Remote Activity Network Hook
+local function trackRemote(obj)
+    if obj:IsA("RemoteEvent") then
+        obj.OnClientEvent:Connect(function(...)
+            writeTerminalLog("[RemoteEvent Fired] -> Name: " .. obj.Name, Color3.new(0.85, 0.65, 0))
+        end)
+    elseif obj:IsA("RemoteFunction") then
+        writeTerminalLog("[RemoteFunction Registered]: " .. obj.Name, Color3.new(0.7, 0.4, 0.9))
+    end
+end
+
+workspace.DescendantAdded:Connect(trackRemote)
+game:GetService("ReplicatedStorage").DescendantAdded:Connect(trackRemote)
+
+for _, desc in pairs(workspace:GetDescendants()) do trackRemote(desc) end
+for _, desc in pairs(game:GetService("ReplicatedStorage"):GetDescendants()) do trackRemote(desc) end
+
+writeTerminalLog("Sniffer Initialized. Monitoring network events...", Color3.new(0.4, 1, 0.4))
